@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-support}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-support_password}
+      POSTGRES_DB: ${POSTGRES_DB:-supportdesk}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-support} -d ${POSTGRES_DB:-supportdesk}"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-support}:${POSTGRES_PASSWORD:-support_password}@db:5432/${POSTGRES_DB:-supportdesk}
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (copy .env.example)}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-}
+      SIMULATE_PAYMENT_FAILURE: ${SIMULATE_PAYMENT_FAILURE:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-120}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
+      MISTRAL_TIMEOUT_SECONDS: ${MISTRAL_TIMEOUT_SECONDS:-20}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_CACHE_DIRECTORY: ${EMBEDDING_CACHE_DIRECTORY:-./data/models}
+      CHROMA_PERSIST_DIRECTORY: ${CHROMA_PERSIST_DIRECTORY:-./data/chroma}
+      CHROMA_COLLECTION_NAME: ${CHROMA_COLLECTION_NAME:-return_policy}
+      RAG_CHUNK_SIZE: ${RAG_CHUNK_SIZE:-600}
+      RAG_CHUNK_OVERLAP: ${RAG_CHUNK_OVERLAP:-90}
+      RAG_TOP_K: ${RAG_TOP_K:-3}
+      RAG_RELEVANCE_THRESHOLD: ${RAG_RELEVANCE_THRESHOLD:-0.30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    volumes:
+      - chroma_data:/srv/data/chroma
+      - embedding_cache:/srv/data/models
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["3000:80"]
+
+volumes:
+  pgdata:
+  chroma_data:
+  embedding_cache:
